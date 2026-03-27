@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة مطعم الأقسام والتقارير</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #f39c12; 
+            --dark: #2c3e50;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --light: #f4f7f6;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: var(--light);
+            margin: 0; padding: 20px;
+            direction: rtl;
+        }
+
+        .container { max-width: 1000px; margin: auto; }
+
+        header {
+            background: var(--dark);
+            color: white; padding: 20px;
+            border-radius: 15px; text-align: center;
+            margin-bottom: 25px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        /* واجهة الأقسام */
+        .grid-classes {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .class-card {
+            background: white; padding: 30px; border-radius: 15px;
+            text-align: center; cursor: pointer; transition: 0.3s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border-bottom: 5px solid var(--primary);
+        }
+
+        .class-card:hover { transform: translateY(-5px); box-shadow: 0 8px 15px rgba(0,0,0,0.1); }
+
+        .btn-add-main {
+            background: var(--success); color: white; border: none;
+            padding: 15px 30px; border-radius: 10px; cursor: pointer;
+            font-weight: bold; font-family: 'Cairo'; margin-bottom: 20px;
+            display: block; width: 100%; font-size: 1.1rem;
+        }
+
+        .btn-pdf {
+            background: #e67e22; color: white; border: none;
+            padding: 12px 20px; border-radius: 8px; cursor: pointer;
+            font-weight: bold; font-family: 'Cairo'; width: 100%; margin-top: 10px;
+        }
+
+        /* واجهة داخل القسم */
+        #classView { display: none; }
+        
+        .back-btn {
+            background: #95a5a6; color: white; border: none;
+            padding: 8px 15px; border-radius: 5px; cursor: pointer;
+            margin-bottom: 15px; font-family: 'Cairo';
+        }
+
+        .card {
+            background: white; padding: 20px; border-radius: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px;
+        }
+
+        .input-group { display: flex; gap: 10px; margin-bottom: 15px; }
+
+        input, select {
+            flex: 1; padding: 12px; border: 1px solid #ddd;
+            border-radius: 8px; font-family: 'Cairo';
+        }
+
+        .btn-save { background: var(--dark); color: white; border: none; padding: 0 20px; border-radius: 8px; cursor: pointer; }
+
+        /* الجدول */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: center; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; }
+
+        .status-btn {
+            padding: 6px 12px; border-radius: 5px; border: none;
+            cursor: pointer; font-family: 'Cairo'; font-weight: bold; font-size: 0.8rem;
+        }
+        .present { background: var(--success); color: white; }
+        .absent { background: var(--danger); color: white; }
+
+        .stats-bar {
+            display: flex; justify-content: space-around;
+            background: var(--primary); color: white;
+            padding: 15px; border-radius: 10px; margin-bottom: 20px;
+        }
+
+        /* تنسيق التقرير المخفي للـ PDF */
+        #pdf-template {
+            display: none;
+            padding: 40px;
+            background: white;
+            color: #000;
+        }
+        .pdf-header { text-align: center; border-bottom: 3px double #000; padding-bottom: 10px; margin-bottom: 20px; }
+        .pdf-section { margin-bottom: 20px; border: 1px solid #eee; padding: 15px; }
+        .pdf-title { font-weight: bold; background: #f0f0f0; padding: 5px; margin-bottom: 10px; }
+
+        @media print {
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header class="no-print">
+        <h1>🍴 سجل حضور المطعم المدرسي</h1>
+        <p>إدارة الوجبات واستخراج التقارير الرقمية</p>
+    </header>
+
+    <div id="homeView" class="no-print">
+        <button class="btn-add-main" onclick="addNewClass()">+ إضافة قسم جديد للمؤسسة</button>
+        <div class="grid-classes" id="classesGrid"></div>
+    </div>
+
+    <div id="classView">
+        <button class="back-btn no-print" onclick="showHome()">← العودة لقائمة الأقسام</button>
+        
+        <div class="stats-bar">
+            <div>القسم: <b id="displayClassName"></b></div>
+            <div>وجبات اليوم: <b id="countPresent">0</b></div>
+            <div>غائبون: <b id="countAbsent">0</b></div>
+        </div>
+
+        <div class="card no-print">
+            <h3>👤 إضافة طالب جديد</h3>
+            <div class="input-group">
+                <input type="text" id="studentNameInput" placeholder="اكتب اسم الطالب الكامل">
+                <button class="btn-save" onclick="addStudent()">حفظ الطالب</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="input-group no-print">
+                <label style="align-self: center; font-weight: bold;">تاريخ الحضور:</label>
+                <input type="date" id="attendanceDate" onchange="renderStudentsList()">
+            </div>
+            
+            <table>
+                <thead>
+                    <tr>
+                        <th>اسم الطالب</th>
+                        <th>الحالة في المطعم</th>
+                        <th class="no-print">تغيير الحالة</th>
+                    </tr>
+                </thead>
+                <tbody id="studentsListBody"></tbody>
+            </table>
+            
+            <div class="no-print">
+                <button class="btn-pdf" onclick="generateReportPDF()">📥 تحميل تقرير PDF للقسم</button>
+                <button class="btn-add-main" style="background:var(--dark); margin-top:10px;" onclick="window.print()">🖨️ طباعة سريعة</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="pdf-template">
+    <div class="pdf-header">
+        <h1>تقرير حضور المطعم المدرسي</h1>
+        <p id="pdf-gen-date"></p>
+    </div>
+    <div class="pdf-section">
+        <div class="pdf-title">معلومات القسم</div>
+        <p><strong>القسم:</strong> <span id="pdf-class-name"></span></p>
+        <p><strong>التاريخ المستهدف:</strong> <span id="pdf-target-date"></span></p>
+    </div>
+    <div class="pdf-section">
+        <div class="pdf-title">إحصائيات الوجبات</div>
+        <p>عدد الحاضرين (الوجبات): <span id="pdf-count-p"></span></p>
+        <p>عدد الغائبين: <span id="pdf-count-a"></span></p>
+    </div>
+    <div id="pdf-table-area"></div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('canteen_app_db')) || {
+        classes: [],
+        students: [],
+        attendance: [] 
+    };
+
+    let activeClassId = null;
+
+    window.onload = () => {
+        document.getElementById('attendanceDate').valueAsDate = new Date();
+        renderClassesGrid();
+    };
+
+    function save() {
+        localStorage.setItem('canteen_app_db', JSON.stringify(db));
+    }
+
+    function renderClassesGrid() {
+        const grid = document.getElementById('classesGrid');
+        grid.innerHTML = "";
+        db.classes.forEach(c => {
+            const studentCount = db.students.filter(s => s.classId === c.id).length;
+            grid.innerHTML += `
+                <div class="class-card" onclick="enterClass(${c.id}, '${c.name}')">
+                    <h2>${c.name}</h2>
+                    <p>عدد الطلبة: ${studentCount}</p>
+                    <small>اضغط للإدارة</small>
+                </div>
+            `;
+        });
+    }
+
+    function addNewClass() {
+        const className = prompt("أدخل اسم القسم الجديد:");
+        if (className) {
+            const newClass = { id: Date.now(), name: className };
+            db.classes.push(newClass);
+            save();
+            renderClassesGrid();
+        }
+    }
+
+    function enterClass(id, name) {
+        activeClassId = id;
+        document.getElementById('homeView').style.display = 'none';
+        document.getElementById('classView').style.display = 'block';
+        document.getElementById('displayClassName').innerText = name;
+        renderStudentsList();
+    }
+
+    function showHome() {
+        document.getElementById('homeView').style.display = 'block';
+        document.getElementById('classView').style.display = 'none';
+        renderClassesGrid();
+    }
+
+    function addStudent() {
+        const nameInput = document.getElementById('studentNameInput');
+        const name = nameInput.value.trim();
+        if (name && activeClassId) {
+            db.students.push({ id: Date.now(), name: name, classId: activeClassId });
+            nameInput.value = "";
+            save();
+            renderStudentsList();
+        }
+    }
+
+    function renderStudentsList() {
+        const date = document.getElementById('attendanceDate').value;
+        const body = document.getElementById('studentsListBody');
+        body.innerHTML = "";
+        const classStudents = db.students.filter(s => s.classId === activeClassId);
+        
+        let present = 0, absent = 0;
+
+        classStudents.forEach(s => {
+            const att = db.attendance.find(a => a.date === date && a.studentId === s.id);
+            const status = att ? att.status : 'absent';
+            if(status === 'present') present++; else absent++;
+
+            body.innerHTML += `
+                <tr>
+                    <td><b>${s.name}</b></td>
+                    <td><span style="color: ${status === 'present' ? 'green' : 'red'};">${status === 'present' ? '✔ حاضر' : '✖ غائب'}</span></td>
+                    <td class="no-print">
+                        <button class="status-btn present" onclick="setStatus('${date}', ${s.id}, 'present')">حاضر</button>
+                        <button class="status-btn absent" onclick="setStatus('${date}', ${s.id}, 'absent')">غائب</button>
+                    </td>
+                </tr>`;
+        });
+        document.getElementById('countPresent').innerText = present;
+        document.getElementById('countAbsent').innerText = absent;
+    }
+
+    function setStatus(date, studentId, status) {
+        const index = db.attendance.findIndex(a => a.date === date && a.studentId === studentId);
+        if (index > -1) db.attendance[index].status = status;
+        else db.attendance.push({ date, studentId, status });
+        save();
+        renderStudentsList();
+    }
+
+    // وظيفة توليد الـ PDF المدمجة
+    function generateReportPDF() {
+        const date = document.getElementById('attendanceDate').value;
+        const className = document.getElementById('displayClassName').innerText;
+        
+        // تجهيز بيانات القالب المخفي
+        document.getElementById('pdf-gen-date').innerText = "تاريخ الاستخراج: " + new Date().toLocaleString('ar-DZ');
+        document.getElementById('pdf-class-name').innerText = className;
+        document.getElementById('pdf-target-date').innerText = date;
+        document.getElementById('pdf-count-p').innerText = document.getElementById('countPresent').innerText;
+        document.getElementById('pdf-count-a').innerText = document.getElementById('countAbsent').innerText;
+        
+        // نسخ الجدول للتقرير
+        const tableContent = document.querySelector("table").cloneNode(true);
+        tableContent.querySelectorAll('.no-print').forEach(el => el.remove());
+        const tableArea = document.getElementById('pdf-table-area');
+        tableArea.innerHTML = "";
+        tableArea.appendChild(tableContent);
+
+        const element = document.getElementById('pdf-template');
+        element.style.display = 'block'; // إظهاره لحظياً للمكتبة
+
+        const opt = {
+            margin: 0.5,
+            filename: `تقرير_مطعم_${className}_${date}.pdf`,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true },
+            jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+        };
+
+        html2pdf().set(opt).from(element).save().then(() => {
+            element.style.display = 'none'; // إعادة إخفائه
+        });
+    }
+</script>
+
+</body>
+</html>
